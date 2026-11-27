@@ -1,6 +1,6 @@
 """nanocode - minimal claude code alternative (1363V4 fork)"""
 
-import json, os, re, select, subprocess, time
+import json, os, re, subprocess, time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -154,28 +154,16 @@ def bash(args):
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True
     )
-    output_lines = []
-    start = time.time()
     timeout = SETTINGS.get("bash_timeout", 30)
-
-    while True:
-        remaining = timeout - (time.time() - start)
-        if remaining <= 0:
-            proc.kill()
-            output_lines.append("\n(timed out after %ds)" % timeout)
-            break
-        ready, _, _ = select.select([proc.stdout], [], [], remaining)
-        if ready:
-            line = proc.stdout.readline()
-            if not line and proc.poll() is not None:
-                break
-            if line:
-                print(f"  {DIM}│ {line.rstrip()}{RESET}", flush=True)
-                output_lines.append(line)
-        elif proc.poll() is not None:
-            break
-
-    return "".join(output_lines).strip() or "(empty)"
+    try:
+        output, _ = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        output, _ = proc.communicate()
+        output += f"\n(timed out after {timeout}s)"
+    for line in output.splitlines():
+        print(f"  {DIM}│ {line.rstrip()}{RESET}", flush=True)
+    return output.strip() or "(empty)"
 
 
 # --- Tool definitions: (description, schema, function) ---
